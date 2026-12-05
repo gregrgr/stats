@@ -1,0 +1,105 @@
+name: Windows Release
+
+on:
+  push:
+    branches: ['master']
+    paths: ['Windows/**', '.github/workflows/windows-release.yml']
+    tags: ['windows-v*']
+  pull_request:
+    paths: ['Windows/**', '.github/workflows/windows-release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: Windows
+        shell: pwsh
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore StatsWindows.sln
+
+      - name: Build solution (Release)
+        run: dotnet build StatsWindows.sln -c Release --no-restore
+
+      - name: Run unit & Windows hardware smoke tests
+        run: dotnet test StatsWindows.sln -c Release --no-build --logger "console;verbosity=normal"
+
+      - name: Publish portable & standalone packages
+        run: |
+          New-Item -ItemType Directory -Path dist/portable, dist/standalone, dist/out -Force | Out-Null
+
+          # 1. Framework-dependent portable build (~5 MB, requires .NET 8 Desktop Runtime)
+          dotnet publish src/Stats.App/Stats.App.csproj -c Release -r win-x64 --self-contained false `
+            -o dist/portable /p:DebugType=None /p:DebugSymbols=false
+          Copy-Item README.md, ../LICENSE dist/portable/
+          Compress-Archive -Path dist/portable/* -DestinationPath dist/out/Stats-Windows-win-x64.zip -Force
+
+          # 2. Self-contained standalone build (zero prerequisites on Windows 10/11 x64)
+          dotnet publish src/Stats.App/Stats.App.csproj -c Release -r win-x64 --self-contained true `
+            -o dist/standalone /p:DebugType=None /p:DebugSymbols=false
+          Copy-Item README.md, ../LICENSE dist/standalone/
+          Compress-Archive -Path dist/standalone/* -DestinationPath dist/out/Stats-Windows-win-x64-standalone.zip -Force
+
+          # 3. Generate SHA256SUMS.txt
+          $checksums = Get-ChildItem dist/out/*.zip | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)"
+          }
+          $checksums | Set-Content dist/out/SHA256SUMS.txt -Encoding ascii
+          Get-Content dist/out/SHA256SUMS.txt
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Stats-Windows-win-x64
+          path: Windows/dist/out/*
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/windows-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Stats-Windows-win-x64
+          path: dist
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Stats for Windows ${{ github.ref_name }}
+          make_latest: true
+          body: |
+            ## Stats for Windows (${{ github.ref_name }})
+
+            Native Windows 10/11 system monitor built with **C# / WPF (.NET 8)** and **LibreHardwareMonitor**, inspired by [exelban/stats](https://github.com/exelban/stats) for macOS.
+
+            ### Highlights
+            - **Floating / Dockable Status Bar + System Tray**: Top-right, top-center, top-left, taskbar overlay, bottom-right, or free-floating drag; auto-hides on fullscreen; live CPU/RAM/App tray icons.
+            - **9 Local Modules**: CPU (per-core, temp, freq, power, load avg, lock/kill processes), GPU (multi-GPU AMD/NVIDIA/Intel, VRAM, temp, power), RAM (breakdown & pressure), Disk (all drives, R/W chart, SMART), Sensors (temps/voltages/powers/fans + clickable inline sparkline), Network (up/down chart, ICMP latency/jitter/connectivity grid, Wi-Fi/DNS/Local & Public IP), Battery, Bluetooth (real-time battery levels), and Clock (interactive calendar + world clocks with analog faces).
+            - **All 15 Status Bar Widgets + Combined Modules (OneView / Portal)** with `MiniBars`, `ConcentricRings`, `ArcDial`, and `Alt+Click` alternate details.
+            - **Polished Native UI**: Custom rounded vector icons, Windows 11 Dark/Light/System theme & accent color sync, Simplified Chinese & English UI, Hardware Dashboard, First-Run Setup Wizard, Start at Login, and JSON config Export/Import/Reset.
+
+            ### Downloads
+            - **`Stats-Windows-win-x64-standalone.zip`**: Self-contained build — extract and run `Stats.exe` directly on Windows 10/11 x64 (no .NET install required).
+            - **`Stats-Windows-win-x64.zip`**: Lightweight portable build (~5 MB) for PCs with [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) already installed.
+            - **`SHA256SUMS.txt`**: SHA-256 verification checksums.
+
+            > **Note**: Run as Administrator for full motherboard/CPU/GPU hardware temperature, voltage, wattage, and fan sensors. Unsigned executable.
+          files: dist/*

@@ -1,0 +1,9 @@
+!src/Stats.App/
+!src/Stats.App/**
+bin/
+obj/
+.vs/
+*.user
+*.suo
+TestResults/
+dist/

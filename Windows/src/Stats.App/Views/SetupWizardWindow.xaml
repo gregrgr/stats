@@ -1,0 +1,26 @@
+<Window x:Class="Stats.App.Views.SetupWizardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Stats Setup"
+        Icon="pack://application:,,,/Resources/Stats.ico"
+        Width="700"
+        Height="500"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen">
+    <Grid x:Name="RootGrid">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="1"/>
+            <RowDefinition Height="64"/>
+        </Grid.RowDefinitions>
+
+        <ContentPresenter x:Name="StepHost" Grid.Row="0" Margin="32,26,32,18"/>
+        <Border x:Name="FooterDivider" Grid.Row="1"/>
+
+        <Grid Grid.Row="2" Margin="28,0">
+            <Button x:Name="PrevBtn" Width="106" Height="34" FontSize="13.5" HorizontalAlignment="Left" VerticalAlignment="Center" Click="PrevBtn_Click"/>
+            <TextBlock x:Name="StepIndicator" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13.5"/>
+            <Button x:Name="NextBtn" Width="128" Height="34" FontSize="13.5" HorizontalAlignment="Right" VerticalAlignment="Center" Click="NextBtn_Click"/>
+        </Grid>
+    </Grid>
+</Window>
